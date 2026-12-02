@@ -1,0 +1,73 @@
+# Optional: Apply on Kubernetes clusters with Prometheus Operator (kube-prometheus-stack)
+# kubectl apply -f k8s/monitoring/servicemonitors.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: pulsecrm-microservices
+  namespace: crm-monitoring
+  labels:
+    release: prometheus
+spec:
+  namespaceSelector:
+    matchNames:
+      - crm-platform
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values:
+          - api-gateway
+          - auth-service
+          - customer-service
+          - lead-service
+          - deal-service
+          - notification-analytics-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: pulsecrm-kafka-exporter
+  namespace: crm-monitoring
+  labels:
+    release: prometheus
+spec:
+  namespaceSelector:
+    matchNames:
+      - crm-platform
+  selector:
+    matchLabels:
+      app: kafka-exporter
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pulsecrm-alerts
+  namespace: crm-monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: pulsecrm.rules
+      rules:
+        - alert: CrmServiceUnavailable
+          expr: up{namespace="crm-platform"} == 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "PulseCRM target {{ $labels.pod }} is unavailable"
+        - alert: CrmKafkaLagHigh
+          expr: sum by (consumergroup, topic) (kafka_consumergroup_lag) > 1000
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High Kafka consumer lag on {{ $labels.topic }}"

@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - base/namespace.yaml
+  - base/configmap.yaml
+  - base/secrets.yaml
+  - infra/postgres.yaml
+  - infra/kafka.yaml
+  - services/api-gateway.yaml
+  - services/auth-service.yaml
+  - services/customer-service.yaml
+  - services/lead-service.yaml
+  - services/deal-service.yaml
+  - services/notification-analytics-service.yaml
+  - monitoring/prometheus.yaml
+  - monitoring/grafana.yaml
+  - ingress/ingress.yaml

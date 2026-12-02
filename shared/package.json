@@ -1,0 +1,12 @@
+{
+  "name": "@pulsecrm/shared",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/index.js",
+  "dependencies": {
+    "jsonwebtoken": "^9.0.2",
+    "kafkajs": "^2.2.4",
+    "pg": "^8.13.1",
+    "prom-client": "^15.1.3"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "pulsecrm-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Event-driven CRM Platform with 6 microservices, Kafka, Docker, Kubernetes, Prometheus, and Grafana",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "shared",
+    "services/api-gateway",
+    "services/auth-service",
+    "services/customer-service",
+    "services/lead-service",
+    "services/deal-service",
+    "services/notification-analytics-service"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev-local.mjs",
+    "lint": "eslint .",
+    "test": "node --test tests/e2e.test.mjs",
+    "validate:infra": "python scripts/validate_infra.py",
+    "k8s:render": "kubectl kustomize k8s/",
+    "k8s:apply": "kubectl apply -k k8s/",
+    "k8s:delete": "kubectl delete -k k8s/",
+    "kind:create": "kind create cluster --config k8s/kind-config.yaml",
+    "kind:delete": "kind delete cluster --name pulsecrm-cluster",
+    "docker:up": "docker compose up --build -d",
+    "docker:down": "docker compose down -v",
+    "docker:logs": "docker compose logs -f"
+  },
+  "devDependencies": {
+    "eslint": "^9.16.0"
+  }
+}

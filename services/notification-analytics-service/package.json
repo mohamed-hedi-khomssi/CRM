@@ -1,0 +1,14 @@
+{
+  "name": "@pulsecrm/notification-analytics-service",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "@pulsecrm/shared": "*",
+    "cors": "^2.8.5",
+    "express": "^4.21.1"
+  }
+}

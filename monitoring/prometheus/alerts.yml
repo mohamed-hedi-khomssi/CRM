@@ -1,0 +1,62 @@
+groups:
+  - name: pulsecrm-service-health
+    rules:
+      - alert: CrmMicroserviceDown
+        expr: up{job="crm-microservices"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRM microservice {{ $labels.instance }} is down"
+          description: "Prometheus failed to scrape {{ $labels.instance }} for more than 30 seconds."
+
+      - alert: CrmHighHttpErrorRate
+        expr: |
+          sum by (service) (rate(crm_http_requests_total{status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum by (service) (rate(crm_http_requests_total[5m])), 0.001) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High 5xx error rate on {{ $labels.service }}"
+          description: "Service {{ $labels.service }} 5xx error ratio exceeded 5% over the last 5 minutes."
+
+      - alert: CrmHighP95Latency
+        expr: |
+          histogram_quantile(0.95, sum by (le, service) (rate(crm_http_request_duration_seconds_bucket[5m]))) > 0.5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High P95 HTTP latency on {{ $labels.service }}"
+          description: "P95 request latency for {{ $labels.service }} is above 500ms."
+
+      - alert: CrmHighHeapMemory
+        expr: crm_nodejs_nodejs_heap_size_used_bytes / clamp_min(crm_nodejs_nodejs_heap_size_total_bytes, 1) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High Node.js heap utilization on {{ $labels.service }}"
+          description: "Heap utilization exceeded 85% for 5 minutes."
+
+  - name: pulsecrm-kafka-streaming
+    rules:
+      - alert: KafkaConsumerLagHigh
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag) > 1000
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High Kafka consumer lag on {{ $labels.topic }} ({{ $labels.consumergroup }})"
+          description: "Consumer group {{ $labels.consumergroup }} has > 1000 lagging messages on {{ $labels.topic }}."
+
+      - alert: KafkaEventProcessingErrors
+        expr: sum by (service, topic) (rate(crm_kafka_events_consumed_total{status="error"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka event processing errors in {{ $labels.service }}"
+          description: "Service {{ $labels.service }} encountered errors processing messages from {{ $labels.topic }}."

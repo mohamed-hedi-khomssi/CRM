@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseCRM — Event-Driven Microservices Console</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; }
+    * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .links a { color: var(--accent); text-decoration: none; margin-left: 14px; font-size: 0.9rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .kpi-label { color: var(--muted); font-size: 0.85rem; }
+    .kpi-val { font-size: 1.8rem; font-weight: 700; margin-top: 6px; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    input, select, button { padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: #0b1220; color: var(--text); }
+    button { background: var(--accent); color: #0f172a; font-weight: 600; cursor: pointer; border: none; }
+    button:hover { opacity: 0.9; }
+    .btn-sm { padding: 4px 8px; font-size: 0.78rem; }
+    form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; background: #334155; }
+    .badge.ok { background: rgba(34,197,94,0.2); color: var(--ok); }
+    .badge.warn { background: rgba(245,158,11,0.2); color: var(--warn); }
+    #authBar { display: flex; gap: 8px; align-items: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>PulseCRM Platform</h1>
+      <div style="color:var(--muted);font-size:0.85rem;">6 Microservices • Apache Kafka • Prometheus • Grafana • Kubernetes</div>
+    </div>
+    <div id="authBar">
+      <input id="email" value="admin@pulsecrm.io" placeholder="Email" />
+      <input id="password" type="password" value="Admin123!" placeholder="Password" />
+      <button onclick="login()">Sign In</button>
+      <span id="authStatus" class="badge">Signed Out</span>
+    </div>
+    <div class="links">
+      <a href="/health/all" target="_blank">Cluster Health</a>
+      <a href="http://localhost:3006" target="_blank">Grafana</a>
+      <a href="http://localhost:9090" target="_blank">Prometheus</a>
+      <a href="http://localhost:8080" target="_blank">Kafka UI</a>
+    </div>
+  </header>
+
+  <section class="grid">
+    <div class="card"><div class="kpi-label">Customers</div><div id="kpiCustomers" class="kpi-val">0</div></div>
+    <div class="card"><div class="kpi-label">Leads</div><div id="kpiLeads" class="kpi-val">0</div></div>
+    <div class="card"><div class="kpi-label">Open Pipeline</div><div id="kpiPipeline" class="kpi-val">$0</div></div>
+    <div class="card"><div class="kpi-label">Won Revenue</div><div id="kpiRevenue" class="kpi-val">$0</div></div>
+    <div class="card"><div class="kpi-label">Kafka Events Processed</div><div id="kpiEvents" class="kpi-val">0</div></div>
+  </section>
+
+  <section class="row">
+    <div class="card">
+      <h3>Leads (Kafka Producer &amp; Converter)</h3>
+      <form onsubmit="createLead(event)">
+        <input id="leadName" placeholder="Lead Name" required />
+        <input id="leadEmail" placeholder="Email" required />
+        <input id="leadCompany" placeholder="Company" />
+        <input id="leadBudget" type="number" placeholder="Budget ($)" value="35000" />
+        <button type="submit">Add Lead</button>
+      </form>
+      <table><thead><tr><th>Name</th><th>Score</th><th>Status</th><th>Action</th></tr></thead><tbody id="leadsBody"></tbody></table>
+    </div>
+
+    <div class="card">
+      <h3>Customers (Auto-Provisioned via Kafka)</h3>
+      <table><thead><tr><th>Name</th><th>Company</th><th>Stage</th><th>LTV</th></tr></thead><tbody id="customersBody"></tbody></table>
+    </div>
+  </section>
+
+  <section class="row">
+    <div class="card">
+      <h3>Deals Pipeline</h3>
+      <table><thead><tr><th>Title</th><th>Value</th><th>Stage</th><th>Action</th></tr></thead><tbody id="dealsBody"></tbody></table>
+    </div>
+
+    <div class="card">
+      <h3>Real-Time Kafka Notifications</h3>
+      <table><thead><tr><th>Event</th><th>Title</th><th>Message</th></tr></thead><tbody id="notifBody"></tbody></table>
+    </div>
+  </section>
+
+  <script>
+    let token = localStorage.getItem('pulsecrm_token') || '';
+    const headers = () => ({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token });
+
+    async function login() {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.value, password: password.value })
+      });
+      const data = await res.json();
+      if (data.token) {
+        token = data.token;
+        localStorage.setItem('pulsecrm_token', token);
+        authStatus.textContent = data.user.fullName + ' (' + data.user.role + ')';
+        authStatus.className = 'badge ok';
+        refreshAll();
+      } else {
+        alert(data.error || 'Login failed');
+      }
+    }
+
+    async function createLead(e) {
+      e.preventDefault();
+      await fetch('/api/leads', {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({
+          name: leadName.value,
+          email: leadEmail.value,
+          company: leadCompany.value,
+          estimatedBudget: Number(leadBudget.value || 0),
+          source: 'inbound_demo'
+        })
+      });
+      e.target.reset();
+      setTimeout(refreshAll, 300);
+    }
+
+    async function convertLead(id) {
+      await fetch('/api/leads/' + id + '/convert', { method: 'POST', headers: headers(), body: JSON.stringify({ createDeal: true }) });
+      setTimeout(refreshAll, 500);
+    }
+
+    async function winDeal(id) {
+      await fetch('/api/deals/' + id + '/stage', { method: 'PATCH', headers: headers(), body: JSON.stringify({ stage: 'closed_won' }) });
+      setTimeout(refreshAll, 500);
+    }
+
+    async function refreshAll() {
+      if (!token) return;
+      const [leads, customers, deals, summary, analytics, notifs] = await Promise.all([
+        fetch('/api/leads', { headers: headers() }).then(r => r.json()),
+        fetch('/api/customers', { headers: headers() }).then(r => r.json()),
+        fetch('/api/deals', { headers: headers() }).then(r => r.json()),
+        fetch('/api/deals/summary', { headers: headers() }).then(r => r.json()),
+        fetch('/api/analytics/overview', { headers: headers() }).then(r => r.json()),
+        fetch('/api/notifications?limit=10', { headers: headers() }).then(r => r.json())
+      ]);
+
+      kpiCustomers.textContent = customers.total ?? 0;
+      kpiLeads.textContent = leads.total ?? 0;
+      kpiPipeline.textContent = '$' + Number(summary.totalOpenValue || 0).toLocaleString();
+      kpiRevenue.textContent = '$' + Number(summary.wonRevenue || 0).toLocaleString();
+      kpiEvents.textContent = analytics.kpis?.eventsProcessed ?? 0;
+
+      leadsBody.innerHTML = (leads.data || []).map(l => `
+        <tr>
+          <td>${l.name}<br><small style="color:var(--muted)">${l.company || l.email}</small></td>
+          <td><span class="badge ${l.score >= 80 ? 'ok' : ''}">${l.score}</span></td>
+          <td>${l.status}</td>
+          <td>${l.status !== 'converted' ? `<button class="btn-sm" onclick="convertLead('${l.id}')">Convert</button>` : 'Done'}</td>
+        </tr>`).join('');
+
+      customersBody.innerHTML = (customers.data || []).map(c => `
+        <tr><td>${c.name}</td><td>${c.company}</td><td><span class="badge ok">${c.stage}</span></td><td>$${Number(c.lifetimeValue).toLocaleString()}</td></tr>`).join('');
+
+      dealsBody.innerHTML = (deals.data || []).map(d => `
+        <tr>
+          <td>${d.title}</td>
+          <td>$${Number(d.value).toLocaleString()}</td>
+          <td><span class="badge">${d.stage}</span></td>
+          <td>${d.stage !== 'closed_won' ? `<button class="btn-sm" onclick="winDeal('${d.id}')">Mark Won</button>` : 'Won'}</td>
+        </tr>`).join('');
+
+      notifBody.innerHTML = (notifs.data || []).map(n => `
+        <tr><td><span class="badge">${n.eventType}</span></td><td>${n.title}</td><td>${n.message}</td></tr>`).join('');
+    }
+
+    if (token) {
+      authStatus.textContent = 'Authenticated';
+      authStatus.className = 'badge ok';
+      refreshAll();
+    }
+  </script>
+</body>
+</html>
